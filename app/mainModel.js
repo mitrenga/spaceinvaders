@@ -23,8 +23,8 @@ export class MainModel extends AbstractModel {
     this.soundPorts = {3: 0, 5: 0};   // last seen sound port values (edge detection)
     this.frame = null;
     this.gameOver = false;
-    this.fpsEntity = null;   // dev mode only: "draw/worker FPS" (Pleiades/Stinger pattern)
-    this.fps = {frames: 0, workerFrames: 0, ticks: 0, since: false, lastFrame: false};
+    this.fpsEntity = null;   // dev mode only: the FPS readout (R-045)
+    this.fps = {loops: 0, ticks: 0, messageDraws: 0, loopDraws: 0, since: false, lastFrame: false};
   } // constructor
 
   newBorderEntity() {
@@ -41,7 +41,7 @@ export class MainModel extends AbstractModel {
     this.desktopEntity.addEntity(this.screenEntity);
 
     if (this.app.devModeName !== false) {
-      this.fpsEntity = new TextEntity(this.desktopEntity, this.app.fonts.fonts3x3, this.desktopWidth-40, this.desktopHeight-5, 40, 4, '', '#00ff00', false, {align: 'right'});
+      this.fpsEntity = new TextEntity(this.desktopEntity, this.app.fonts.fonts3x3, this.desktopWidth-72, this.desktopHeight-5, 72, 4, '', '#00ff00', false, {align: 'right'});
       this.desktopEntity.addEntity(this.fpsEntity);
     }
 
@@ -73,7 +73,6 @@ export class MainModel extends AbstractModel {
     switch (event.data.id) {
       case 'frame':
         this.frame = event.data;
-        this.fps.workerFrames++;
         // ★ R-045: a tiky světa zvlášť, odečtené z čítače ve zprávě
         if (this.fps.lastFrame !== false) { this.fps.ticks += event.data.tick-this.fps.lastFrame; }
         this.fps.lastFrame = event.data.tick;
@@ -336,29 +335,28 @@ export class MainModel extends AbstractModel {
   } // drawModel
 
   /**
-   * Dev-mode indicator "xx/yy FPS": xx = frames drawn by the model per second
-   * (requestAnimationFrame rate), yy = 'frame' messages received from the
-   * worker per second (the fixed 60 Hz game tick; lower = worker paused or
-   * not keeping up).
+   * Dev-mode indicator (R-045) "loops/ticks/message draws/loop draws FPS",
+   * all a second: passes of the display loop (requestAnimationFrame), ticks
+   * of the worker's world (the fixed 60 Hz game tick; lower = worker paused
+   * or not keeping up), pictures drawn on a worker message and pictures
+   * drawn by the loop.
    */
   updateFps(timestamp) {
     if (!this.fpsEntity) {
       return;
     }
-    this.fps.frames++;
+    this.fps.loops++;
     if (this.fps.since === false) {
       this.fps.since = timestamp;
       return;
     }
     var elapsed = timestamp-this.fps.since;
     if (elapsed >= 1000) {
-      var draw = Math.round(this.fps.frames*1000/elapsed);
-      var worker = Math.round(this.fps.workerFrames*1000/elapsed);
-      var ticks = Math.round(this.fps.ticks*1000/elapsed);
-      this.fpsEntity.setText(draw+'/'+worker+'/'+ticks+' FPS');
-      this.fps.frames = 0;
-      this.fps.workerFrames = 0;
+      this.fpsEntity.setText(Math.round(this.fps.loops*1000/elapsed)+'/'+Math.round(this.fps.ticks*1000/elapsed)+'/'+Math.round(this.fps.messageDraws*1000/elapsed)+'/'+Math.round(this.fps.loopDraws*1000/elapsed)+' FPS');
+      this.fps.loops = 0;
       this.fps.ticks = 0;
+      this.fps.messageDraws = 0;
+      this.fps.loopDraws = 0;
       this.fps.since = timestamp;
     }
   } // updateFps
@@ -371,6 +369,7 @@ export class MainModel extends AbstractModel {
     }
 
     this.updateFps(timestamp);
+    this.fps.loopDraws++;
     this.drawModel();
   } // loopModel
 
